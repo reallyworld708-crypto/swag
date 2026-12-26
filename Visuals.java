@@ -44,6 +44,7 @@ public class Visuals implements ClientModInitializer {
             if (Ui.THEME_NAMES[i].equals(cfg.getProperty("theme"))) Ui.theme = i;
         }
         Extras.init();
+        Effects.init();
         zoom = key("Zoom", GLFW.GLFW_KEY_C);
         KeyBinding hudKey = key("Toggle HUD", GLFW.GLFW_KEY_H);
         KeyBinding brightKey = key("Toggle FullBright", GLFW.GLFW_KEY_B);
@@ -56,7 +57,10 @@ public class Visuals implements ClientModInitializer {
             while (brightKey.wasPressed()) fullbright = !fullbright;
             if (hud && mc.player != null && mc.world != null) update(mc);
         });
-        HudRenderCallback.EVENT.register((ctx, tick) -> render(ctx));
+        HudRenderCallback.EVENT.register((ctx, tick) -> {
+            Effects.overlay(ctx);
+            render(ctx);
+        });
     }
 
     private void loadConfig() {
@@ -109,6 +113,7 @@ public class Visuals implements ClientModInitializer {
         rightWasDown = click(mc, GLFW.GLFW_MOUSE_BUTTON_RIGHT, rightWasDown, rightClicks);
         renderHud(ctx, false);
     }
+
 
     private static boolean click(MinecraftClient mc, int button, boolean was, Deque<Long> queue) {
         long now = System.currentTimeMillis();
@@ -165,8 +170,7 @@ public class Visuals implements ClientModInitializer {
         int h = 19 + lines.size() * 11;
         Ui.panel(ctx, x, y, w, h);
         Ui.bar(ctx, x + 6, y + 15, w - 12, 1);
-        ctx.drawTextWithShadow(font, "swag", x + 8, y + 5, Ui.accent());
-        ctx.drawTextWithShadow(font, "visual", x + 8 + font.getWidth("swag "), y + 5, -1);
+        Ui.title(ctx, font, "swag visual", x + 8, y + 5);
         for (int i = 0; i < lines.size(); i++) {
             ctx.drawTextWithShadow(font, lines.get(i), x + 8, y + 19 + i * 11, 0xFFD8D8E4);
         }
@@ -324,12 +328,13 @@ public class Visuals implements ClientModInitializer {
     }
 
     static class Menu extends Screen {
-        private static final String[] TABS = {"HUD", "Visuals", "Utility"};
+        private static final String[] TABS = {"HUD", "Visuals", "Utility", "Effects"};
         private static final String[][] ITEMS = {
             {"hud", "fps", "coords", "effects", "armor", "keys", "target"},
-            {"nameTags", "fullbright", "crosshair", "timeChanger", "clearWeather", "noDynamicFov", "bigItems"},
+            {"nameTags", "fullbright", "crosshair", "timeChanger", "clearWeather", "noDynamicFov", "bigItems", "weatherColor"},
             {"fpsBoost", "toggleSprint", "toggleSneak", "antiSpam", "compactTab", "compactBossbar",
-             "hideScoreboard", "backgroundFpsLimit"}};
+             "hideScoreboard", "backgroundFpsLimit"},
+            {"jumpCircle", "trails", "hitParticles", "hitSound", "killEffect", "chinaHat", "ambient", "lowHealth"}};
         private static final String[][] SERVERS = {{"HolyWorld", "\u00a7b"}, {"FunTime", "\u00a7c"}, {"ReallyWorld", "\u00a7a"}};
         private static int tab = 1;
         private boolean nameSettings;
@@ -400,7 +405,7 @@ public class Visuals implements ClientModInitializer {
         public void render(DrawContext ctx, int mx, int my, float delta) {
             super.render(ctx, mx, my, delta);
             int x = x(), y = y();
-            ctx.drawTextWithShadow(textRenderer, "swag visual", x + 12, y + 12, Ui.accent());
+            Ui.title(ctx, textRenderer, "swag visual", x + 12, y + 12);
             ctx.drawTextWithShadow(textRenderer, "Theme", x + 12, y + 130, 0xFF8A8A99);
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
                 int saved = Ui.theme;
@@ -431,10 +436,10 @@ public class Visuals implements ClientModInitializer {
                 ctx.drawTextWithShadow(textRenderer, fakeName(), x + 100, y + 170, -1);
                 return;
             }
-            float anim = Math.min(1f, (System.currentTimeMillis() - opened) / 200f);
             for (int i = 0; i < ITEMS[tab].length; i++) {
                 String n = ITEMS[tab][i];
-                int ry = y + 10 + i * 24, rx = x + 96 + (int) ((1 - anim) * 20);
+                float slide = Math.max(0f, Math.min(1f, (System.currentTimeMillis() - opened - i * 30) / 200f));
+                int ry = y + 10 + i * 24, rx = x + 96 + (int) ((1 - slide) * (1 - slide) * 40);
                 boolean hover = mx >= x + 96 && mx < x + 312 && my >= ry && my < ry + 22;
                 float h = Ui.anim("hover." + n, hover ? 1 : 0);
                 float t = Ui.anim("switch." + n, state(n) ? 1 : 0);

@@ -2,6 +2,7 @@ package ua.visuals;
 
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.Util;
 
@@ -51,15 +52,31 @@ final class Ui {
         }
     }
 
+    /** Переливающийся цвет темы. */
+    static int flow(int offset) {
+        double t = Util.getMeasuringTimeMs() / 700.0 - offset / 40.0;
+        return mix(accent(), accent2(), (float) (Math.sin(t) * 0.5 + 0.5));
+    }
+
+    static void title(DrawContext ctx, TextRenderer font, String text, int x, int y) {
+        for (int i = 0; i < text.length(); i++) {
+            String c = text.substring(i, i + 1);
+            ctx.drawTextWithShadow(font, c, x, y, flow(i * 8));
+            x += font.getWidth(c);
+        }
+    }
+
     /** Горизонтальный градиент текущей темы. */
     static void bar(DrawContext ctx, int x, int y, int w, int h) {
         for (int i = 0; i < w; i += 2) {
-            ctx.fill(x + i, y, x + Math.min(i + 2, w), y + h, mix(accent(), accent2(), i / (float) w));
+            ctx.fill(x + i, y, x + Math.min(i + 2, w), y + h, flow(i));
         }
     }
 
     static void panel(DrawContext ctx, int x, int y, int w, int h) {
-        round(ctx, x - 1, y - 1, w + 2, h + 2, 6, 0x30000000);
+        round(ctx, x - 3, y - 2, w + 6, h + 6, 8, 0x14000000);
+        round(ctx, x - 2, y - 1, w + 4, h + 4, 7, 0x20000000);
+        round(ctx, x - 1, y - 1, w + 2, h + 2, 6, alpha(accent(), 0x50));
         round(ctx, x, y, w, h, 5, 0xCC0E0E15);
     }
 }
