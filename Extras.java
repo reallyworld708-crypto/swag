@@ -34,6 +34,16 @@ public class Extras {
         return KeyBindingHelper.registerKeyBinding(new KeyBinding(name, code, "swag_visual"));
     }
 
+    static void set(String name, boolean value) {
+        cfg.setProperty(name, "" + value);
+        Path file = FabricLoader.getInstance().getConfigDir().resolve("swag_visual-extra.properties");
+        try (Writer w = Files.newBufferedWriter(file)) {
+            cfg.store(w, null);
+        } catch (IOException ex) {
+            ex.printStackTrace();
+        }
+    }
+
     static void init() {
         Path file = FabricLoader.getInstance().getConfigDir().resolve("swag_visual-extra.properties");
         try {
