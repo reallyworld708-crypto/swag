@@ -1,0 +1,2 @@
+{"required":true,"package":"ua.visuals.mixin","compatibilityLevel":"JAVA_21",
+"client":["GameRendererMixin","LightmapMixin","InGameHudMixin","BossBarHudMixin","PlayerListHudMixin","ItemEntityRendererMixin"],"injectors":{"defaultRequire":1}}
