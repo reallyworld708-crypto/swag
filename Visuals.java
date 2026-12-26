@@ -3,6 +3,7 @@ package ua.visuals;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import net.minecraft.entity.LivingEntity;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -37,7 +38,11 @@ public class Visuals implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        instance = this;
         loadConfig();
+        for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
+            if (Ui.THEME_NAMES[i].equals(cfg.getProperty("theme"))) Ui.theme = i;
+        }
         Extras.init();
         zoom = key("Zoom", GLFW.GLFW_KEY_C);
         KeyBinding hudKey = key("Toggle HUD", GLFW.GLFW_KEY_H);
@@ -69,13 +74,11 @@ public class Visuals implements ClientModInitializer {
 
     private void update(MinecraftClient mc) {
         lines.clear();
-        long now = System.currentTimeMillis();
-        while (!clicks.isEmpty() && now - clicks.peekFirst() > 1000) clicks.removeFirst();
+        effects.clear();
 
         if (on("fps")) {
             var entry = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
-            lines.add("FPS " + mc.getCurrentFps() + " | Ping " + (entry == null ? 0 : entry.getLatency())
-                    + " | CPS " + clicks.size());
+            lines.add("FPS " + mc.getCurrentFps() + "  •  " + (entry == null ? 0 : entry.getLatency()) + " ms");
         }
         if (on("coords")) {
             var pos = mc.player.getBlockPos();
@@ -85,78 +88,233 @@ public class Visuals implements ClientModInitializer {
         }
         if (on("effects")) {
             for (StatusEffectInstance e : mc.player.getStatusEffects()) {
-                String time = e.isInfinite() ? "∞" : e.getDuration() / 20 + "s";
-                lines.add(e.getEffectType().value().getName().getString() + " " + (e.getAmplifier() + 1) + " " + time);
+                int sec = e.getDuration() / 20;
+                String time = e.isInfinite() ? "∞" : String.format("%d:%02d", sec / 60, sec % 60);
+                effects.add(e.getEffectType().value().getName().getString() + " " + (e.getAmplifier() + 1) + "  " + time);
             }
         }
     }
+
+    private static final String[] ELEMENTS = {"info", "effects", "armor", "keys", "target"};
+    private static final Map<String, int[]> bounds = new HashMap<>();
+    private final List<String> effects = new ArrayList<>();
+    private final Deque<Long> rightClicks = new ArrayDeque<>();
+    private boolean rightWasDown;
+    private static Visuals instance;
 
     private void render(DrawContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (!hud || mc.player == null || mc.options.hudHidden) return;
+        if (!hud || mc.player == null || mc.options.hudHidden || mc.currentScreen instanceof Editor) return;
+        mouseWasDown = click(mc, GLFW.GLFW_MOUSE_BUTTON_LEFT, mouseWasDown, clicks);
+        rightWasDown = click(mc, GLFW.GLFW_MOUSE_BUTTON_RIGHT, rightWasDown, rightClicks);
+        renderHud(ctx, false);
+    }
 
-        boolean down = mc.currentScreen == null && GLFW.glfwGetMouseButton(
-                mc.getWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-        if (down && !mouseWasDown) clicks.addLast(System.currentTimeMillis());
-        mouseWasDown = down;
+    private static boolean click(MinecraftClient mc, int button, boolean was, Deque<Long> queue) {
+        long now = System.currentTimeMillis();
+        boolean down = mc.currentScreen == null
+                && GLFW.glfwGetMouseButton(mc.getWindow().getHandle(), button) == GLFW.GLFW_PRESS;
+        if (down && !was) queue.addLast(now);
+        while (!queue.isEmpty() && now - queue.peekFirst() > 1000) queue.removeFirst();
+        return down;
+    }
 
-        if (!lines.isEmpty()) {
-            int w = 0;
-            for (String s : lines) w = Math.max(w, mc.textRenderer.getWidth(s));
-            card(ctx, 4, 4, w + 14, 14);
-            ctx.drawTextWithShadow(mc.textRenderer, "swag_visual", 11, 7, ACCENT);
-            card(ctx, 4, 21, w + 14, lines.size() * 11 + 7);
-            int y = 25;
-            for (String s : lines) {
-                ctx.drawTextWithShadow(mc.textRenderer, s, 11, y, 0xFFFFFFFF);
-                y += 11;
+    private void renderHud(DrawContext ctx, boolean preview) {
+        bounds.clear();
+        int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
+        element(ctx, "info", 6, 6, preview);
+        element(ctx, "effects", 6, 82, preview);
+        element(ctx, "armor", sw / 2 + 98, sh - 24, preview);
+        element(ctx, "keys", sw - 72, 6, preview);
+        element(ctx, "target", sw / 2 + 14, sh / 2 + 14, preview);
+    }
+
+    private void element(DrawContext ctx, String id, int dx, int dy, boolean preview) {
+        if (id.equals("info") ? !(on("fps") || on("coords")) : !on(id)) return;
+        String[] pos = cfg.getProperty("pos." + id, "").split(",");
+        int x = dx, y = dy;
+        if (pos.length == 2) {
+            try {
+                x = Integer.parseInt(pos[0]);
+                y = Integer.parseInt(pos[1]);
+            } catch (NumberFormatException ignored) {
             }
         }
+        int[] last = sizes.getOrDefault(id, new int[]{60, 20});
+        x = Math.max(0, Math.min(x, ctx.getScaledWindowWidth() - last[0]));
+        y = Math.max(0, Math.min(y, ctx.getScaledWindowHeight() - last[1]));
+        int[] size = switch (id) {
+            case "info" -> info(ctx, x, y);
+            case "effects" -> effects(ctx, x, y, preview);
+            case "armor" -> armor(ctx, x, y, preview);
+            case "keys" -> keys(ctx, x, y);
+            default -> target(ctx, x, y, preview);
+        };
+        if (size == null) return;
+        sizes.put(id, size);
+        bounds.put(id, new int[]{x, y, size[0], size[1]});
+    }
 
-        if (on("armor")) {
-            int y = 28 + lines.size() * 11 + 6;
-            for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST,
-                    EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
-                ItemStack stack = mc.player.getEquippedStack(slot);
-                if (stack.isEmpty()) continue;
-                card(ctx, 4, y, 52, 18);
-                ctx.drawItem(stack, 7, y + 1);
-                if (stack.isDamageable()) {
-                    int left = stack.getMaxDamage() - stack.getDamage();
-                    int color = left * 4 < stack.getMaxDamage() ? 0xFFFF5566 : 0xFFFFFFFF;
-                    ctx.drawTextWithShadow(mc.textRenderer, "" + left, 27, y + 5, color);
+    private static final Map<String, int[]> sizes = new HashMap<>();
+
+    private int[] info(DrawContext ctx, int x, int y) {
+        var font = MinecraftClient.getInstance().textRenderer;
+        int w = font.getWidth("swag visual");
+        for (String s : lines) w = Math.max(w, font.getWidth(s));
+        w += 16;
+        int h = 19 + lines.size() * 11;
+        Ui.panel(ctx, x, y, w, h);
+        Ui.bar(ctx, x + 6, y + 15, w - 12, 1);
+        ctx.drawTextWithShadow(font, "swag", x + 8, y + 5, Ui.accent());
+        ctx.drawTextWithShadow(font, "visual", x + 8 + font.getWidth("swag "), y + 5, -1);
+        for (int i = 0; i < lines.size(); i++) {
+            ctx.drawTextWithShadow(font, lines.get(i), x + 8, y + 19 + i * 11, 0xFFD8D8E4);
+        }
+        return new int[]{w, h};
+    }
+
+    private int[] effects(DrawContext ctx, int x, int y, boolean preview) {
+        var font = MinecraftClient.getInstance().textRenderer;
+        List<String> list = effects.isEmpty() && preview ? List.of("Speed 2  1:30") : effects;
+        if (list.isEmpty()) return null;
+        int w = 0;
+        for (String s : list) w = Math.max(w, font.getWidth(s));
+        w += 18;
+        for (int i = 0; i < list.size(); i++) {
+            Ui.panel(ctx, x, y + i * 17, w, 15);
+            Ui.round(ctx, x + 4, y + i * 17 + 4, 3, 7, 1, Ui.accent());
+            ctx.drawTextWithShadow(font, list.get(i), x + 11, y + i * 17 + 4, -1);
+        }
+        return new int[]{w, list.size() * 17 - 2};
+    }
+
+    private int[] armor(DrawContext ctx, int x, int y, boolean preview) {
+        var mc = MinecraftClient.getInstance();
+        List<ItemStack> list = new ArrayList<>();
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST,
+                EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            ItemStack stack = mc.player.getEquippedStack(slot);
+            if (!stack.isEmpty()) list.add(stack);
+        }
+        if (list.isEmpty() && !preview) return null;
+        int w = Math.max(1, list.size()) * 20 + 4;
+        Ui.panel(ctx, x, y, w, 22);
+        for (int i = 0; i < list.size(); i++) {
+            ItemStack stack = list.get(i);
+            int ix = x + 4 + i * 20;
+            ctx.drawItem(stack, ix, y + 2);
+            if (stack.isDamageable()) {
+                float left = 1f - stack.getDamage() / (float) stack.getMaxDamage();
+                Ui.round(ctx, ix, y + 19, 16, 2, 0, 0xFF2A2A33);
+                Ui.round(ctx, ix, y + 19, Math.max(1, (int) (16 * left)), 2, 0,
+                        Ui.mix(0xFFFF5566, 0xFF55E08A, left));
+            }
+        }
+        return new int[]{w, 22};
+    }
+
+    private int[] keys(DrawContext ctx, int x, int y) {
+        var o = MinecraftClient.getInstance().options;
+        box(ctx, "W", "w", o.forwardKey.isPressed(), x + 22, y, 20);
+        box(ctx, "A", "a", o.leftKey.isPressed(), x, y + 22, 20);
+        box(ctx, "S", "s", o.backKey.isPressed(), x + 22, y + 22, 20);
+        box(ctx, "D", "d", o.rightKey.isPressed(), x + 44, y + 22, 20);
+        box(ctx, "L " + clicks.size(), "l", o.attackKey.isPressed(), x, y + 44, 31);
+        box(ctx, "R " + rightClicks.size(), "r", o.useKey.isPressed(), x + 33, y + 44, 31);
+        box(ctx, "___", "space", o.jumpKey.isPressed(), x, y + 66, 64);
+        return new int[]{64, 86};
+    }
+
+    private void box(DrawContext ctx, String label, String id, boolean pressed, int x, int y, int w) {
+        float t = Ui.anim("key." + id, pressed ? 1 : 0);
+        Ui.panel(ctx, x, y, w, 20);
+        Ui.round(ctx, x, y, w, 20, 5, Ui.alpha(Ui.accent(), (int) (t * 190)));
+        ctx.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, label, x + w / 2, y + 6, -1);
+    }
+
+    /** Только то, на что игрок сам навёл прицел. */
+    private int[] target(DrawContext ctx, int x, int y, boolean preview) {
+        var mc = MinecraftClient.getInstance();
+        LivingEntity e = mc.targetedEntity instanceof LivingEntity l && !l.isInvisible() ? l : null;
+        if (e == null && !preview) return null;
+        String name = e == null ? "Target" : e.getName().getString();
+        float hp = e == null ? 14 : e.getHealth(), max = e == null ? 20 : e.getMaxHealth();
+        int w = Math.max(110, mc.textRenderer.getWidth(name) + 16);
+        float part = Ui.anim("target.hp", Math.min(1f, hp / Math.max(1f, max)));
+        Ui.panel(ctx, x, y, w, 34);
+        ctx.drawTextWithShadow(mc.textRenderer, name, x + 8, y + 6, -1);
+        ctx.drawTextWithShadow(mc.textRenderer, String.format("%.1f HP", hp), x + 8, y + 17, 0xFF9A9AAA);
+        Ui.round(ctx, x + 8, y + 28, w - 16, 3, 1, 0xFF2A2A33);
+        Ui.bar(ctx, x + 8, y + 28, (int) ((w - 16) * part), 3);
+        return new int[]{w, 34};
+    }
+
+    static class Editor extends Screen {
+        private String drag;
+        private int offX, offY;
+
+        Editor() {
+            super(Text.literal("HUD editor"));
+        }
+
+        @Override
+        public boolean shouldPause() {
+            return false;
+        }
+
+        @Override
+        public void renderBackground(DrawContext ctx, int mx, int my, float delta) {
+        }
+
+        @Override
+        public void render(DrawContext ctx, int mx, int my, float delta) {
+            super.render(ctx, mx, my, delta);
+            instance.renderHud(ctx, true);
+            for (int[] b : bounds.values()) {
+                Ui.round(ctx, b[0], b[1], b[2], b[3], 5, Ui.alpha(Ui.accent(), 0x28));
+            }
+            ctx.drawCenteredTextWithShadow(textRenderer, "ЛКМ: тащить   ПКМ: сбросить   ESC: готово",
+                    width / 2, height / 2 - 30, -1);
+        }
+
+        @Override
+        public boolean mouseClicked(double mx, double my, int button) {
+            for (String id : ELEMENTS) {
+                int[] b = bounds.get(id);
+                if (b == null || mx < b[0] || mx >= b[0] + b[2] || my < b[1] || my >= b[1] + b[3]) continue;
+                if (button == 1) {
+                    store("pos." + id, "");
+                } else {
+                    drag = id;
+                    offX = (int) mx - b[0];
+                    offY = (int) my - b[1];
                 }
-                y += 20;
+                return true;
             }
+            return super.mouseClicked(mx, my, button);
         }
 
-        if (on("keys")) {
-            int x = ctx.getScaledWindowWidth() - 66;
-            var o = mc.options;
-            box(ctx, "W", o.forwardKey, x + 21, 4);
-            box(ctx, "A", o.leftKey, x, 25);
-            box(ctx, "S", o.backKey, x + 21, 25);
-            box(ctx, "D", o.rightKey, x + 42, 25);
+        @Override
+        public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+            if (drag == null) return false;
+            cfg.setProperty("pos." + drag, ((int) mx - offX) + "," + ((int) my - offY));
+            return true;
         }
-    }
 
-    private static final int ACCENT = 0xFFA875FF;
-
-    private static void card(DrawContext ctx, int x, int y, int w, int h) {
-        ctx.fill(x + 2, y, x + w - 2, y + h, 0xC0101018);
-        ctx.fill(x + 1, y + 1, x + 2, y + h - 1, 0xC0101018);
-        ctx.fill(x + w - 2, y + 1, x + w - 1, y + h - 1, 0xC0101018);
-        ctx.fill(x, y + 2, x + 1, y + h - 2, ACCENT);
-    }
-
-    private void box(DrawContext ctx, String label, KeyBinding k, int x, int y) {
-        card(ctx, x, y, 19, 19);
-        if (k.isPressed()) ctx.fill(x + 2, y + 1, x + 17, y + 18, 0xAAA875FF);
-        ctx.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, label, x + 7, y + 6, 0xFFFFFFFF);
+        @Override
+        public boolean mouseReleased(double mx, double my, int button) {
+            if (drag != null) store("pos." + drag, cfg.getProperty("pos." + drag, ""));
+            drag = null;
+            return true;
+        }
     }
 
     static void save(String name, boolean value) {
-        cfg.setProperty(name, "" + value);
+        store(name, "" + value);
+    }
+
+    static void store(String name, String value) {
+        cfg.setProperty(name, value);
         Path file = FabricLoader.getInstance().getConfigDir().resolve("swag_visual.properties");
         try (Writer w = Files.newBufferedWriter(file)) {
             cfg.store(w, null);
@@ -168,7 +326,7 @@ public class Visuals implements ClientModInitializer {
     static class Menu extends Screen {
         private static final String[] TABS = {"HUD", "Visuals", "Utility"};
         private static final String[][] ITEMS = {
-            {"hud", "fps", "coords", "effects", "armor", "keys"},
+            {"hud", "fps", "coords", "effects", "armor", "keys", "target"},
             {"nameTags", "fullbright", "crosshair", "timeChanger", "clearWeather", "noDynamicFov", "bigItems"},
             {"fpsBoost", "toggleSprint", "toggleSneak", "antiSpam", "compactTab", "compactBossbar",
              "hideScoreboard", "backgroundFpsLimit"}};
@@ -206,10 +364,11 @@ public class Visuals implements ClientModInitializer {
 
         @Override
         public void renderBackground(DrawContext ctx, int mx, int my, float delta) {
-            ctx.fill(0, 0, width, height, 0x80000000);
-            card(ctx, x(), y(), 320, 210);
-            ctx.fill(x() + 2, y(), x() + 88, y() + 210, 0x60000000);
-            ctx.fillGradient(x() + 2, y(), x() + 318, y() + 2, ACCENT, 0xFF5BC8FF);
+            float open = Math.min(1f, (System.currentTimeMillis() - opened) / 200f);
+            ctx.fill(0, 0, width, height, (int) (0x90 * open) << 24);
+            Ui.panel(ctx, x(), y(), 320, 210);
+            Ui.round(ctx, x(), y(), 88, 210, 5, 0x50000000);
+            Ui.bar(ctx, x() + 6, y(), 308, 2);
         }
 
         private boolean state(String n) {
@@ -241,17 +400,29 @@ public class Visuals implements ClientModInitializer {
         public void render(DrawContext ctx, int mx, int my, float delta) {
             super.render(ctx, mx, my, delta);
             int x = x(), y = y();
-            ctx.drawTextWithShadow(textRenderer, "swag_visual", x + 12, y + 12, ACCENT);
+            ctx.drawTextWithShadow(textRenderer, "swag visual", x + 12, y + 12, Ui.accent());
+            ctx.drawTextWithShadow(textRenderer, "Theme", x + 12, y + 130, 0xFF8A8A99);
+            for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
+                int saved = Ui.theme;
+                Ui.theme = i;
+                int color = Ui.accent();
+                Ui.theme = saved;
+                if (i == saved) Ui.round(ctx, x + 9 + i * 14, y + 143, 12, 12, 6, -1);
+                Ui.round(ctx, x + 11 + i * 14, y + 145, 8, 8, 4, color);
+            }
+            Ui.round(ctx, x + 8, y + 180, 72, 20, 5, 0x30FFFFFF);
+            ctx.drawCenteredTextWithShadow(textRenderer, "Edit HUD", x + 44, y + 186, -1);
             for (int i = 0; i < TABS.length; i++) {
                 int ty = y + 34 + i * 24;
-                if (i == tab) card(ctx, x + 8, ty, 72, 20);
+                float sel = Ui.anim("tab." + i, i == tab ? 1 : 0);
+                Ui.round(ctx, x + 8, ty, 72, 20, 5, Ui.alpha(Ui.accent(), (int) (sel * 80)));
                 ctx.drawTextWithShadow(textRenderer, TABS[i], x + 18, ty + 6, i == tab ? 0xFFFFFFFF : 0xFF8A8A99);
             }
             if (nameSettings) {
-                ctx.drawTextWithShadow(textRenderer, "< Name Tags", x + 100, y + 14, ACCENT);
+                ctx.drawTextWithShadow(textRenderer, "< Name Tags", x + 100, y + 14, Ui.accent());
                 for (int i = 0; i < 3; i++) {
                     int bx = x + 100 + i * 70;
-                    card(ctx, bx, y + 40, 66, 20);
+                    Ui.panel(ctx, bx, y + 40, 66, 20);
                     boolean sel = Extras.text("server", "HolyWorld").equals(SERVERS[i][0]);
                     ctx.drawCenteredTextWithShadow(textRenderer, (sel ? SERVERS[i][1] : "\u00a77") + SERVERS[i][0], bx + 33, y + 46, -1);
                 }
@@ -265,14 +436,13 @@ public class Visuals implements ClientModInitializer {
                 String n = ITEMS[tab][i];
                 int ry = y + 10 + i * 24, rx = x + 96 + (int) ((1 - anim) * 20);
                 boolean hover = mx >= x + 96 && mx < x + 312 && my >= ry && my < ry + 22;
-                ctx.fill(rx, ry, rx + 216, ry + 22, hover ? 0x40A875FF : 0x25FFFFFF);
+                float h = Ui.anim("hover." + n, hover ? 1 : 0);
+                float t = Ui.anim("switch." + n, state(n) ? 1 : 0);
+                Ui.round(ctx, rx, ry, 216, 22, 5, Ui.mix(0x18FFFFFF, Ui.alpha(Ui.accent(), 0x48), h));
                 ctx.drawTextWithShadow(textRenderer, n, rx + 8, ry + 7, -1);
-                boolean active = state(n);
                 int sx = rx + 186;
-                card(ctx, sx, ry + 5, 24, 12);
-                ctx.fill(sx + 2, ry + 6, sx + 22, ry + 16, active ? ACCENT : 0xFF34343E);
-                int knob = active ? sx + 13 : sx + 3;
-                ctx.fill(knob, ry + 7, knob + 8, ry + 15, -1);
+                Ui.round(ctx, sx, ry + 5, 24, 12, 6, Ui.mix(0xFF34343E, Ui.accent(), t));
+                Ui.round(ctx, sx + 2 + (int) (12 * t), ry + 7, 8, 8, 4, -1);
             }
         }
 
@@ -287,6 +457,17 @@ public class Visuals implements ClientModInitializer {
         @Override
         public boolean mouseClicked(double mx, double my, int button) {
             int x = x(), y = y();
+            for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
+                if (mx >= x + 9 + i * 14 && mx < x + 23 + i * 14 && my >= y + 143 && my < y + 157) {
+                    Ui.theme = i;
+                    store("theme", Ui.THEME_NAMES[i]);
+                    return true;
+                }
+            }
+            if (mx >= x + 8 && mx < x + 80 && my >= y + 180 && my < y + 200) {
+                client.setScreen(new Editor());
+                return true;
+            }
             for (int i = 0; i < TABS.length; i++) {
                 if (mx >= x + 8 && mx < x + 80 && my >= y + 34 + i * 24 && my < y + 54 + i * 24) {
                     tab = i;
