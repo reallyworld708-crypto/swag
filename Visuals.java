@@ -45,6 +45,7 @@ public class Visuals implements ClientModInitializer {
         }
         Extras.init();
         Effects.init();
+        MainMenu.init();
         zoom = key("Zoom", GLFW.GLFW_KEY_C);
         KeyBinding hudKey = key("Toggle HUD", GLFW.GLFW_KEY_H);
         KeyBinding brightKey = key("Toggle FullBright", GLFW.GLFW_KEY_B);
