@@ -11,6 +11,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.entity.EquipmentSlot;
@@ -165,11 +166,16 @@ public class Visuals implements ClientModInitializer {
     }
 
     static class Menu extends Screen {
-        private static final String[] TITLES = {"HUD", "Visuals", "Utility"};
+        private static final String[] TABS = {"HUD", "Visuals", "Utility"};
         private static final String[][] ITEMS = {
             {"hud", "fps", "coords", "effects", "armor", "keys"},
-            {"fullbright", "crosshair", "timeChanger", "clearWeather", "noDynamicFov"},
-            {"antiSpam", "compactTab", "compactBossbar", "hideScoreboard", "backgroundFpsLimit"}};
+            {"nameTags", "fullbright", "crosshair", "timeChanger", "clearWeather", "noDynamicFov", "bigItems"},
+            {"fpsBoost", "toggleSprint", "toggleSneak", "antiSpam", "compactTab", "compactBossbar",
+             "hideScoreboard", "backgroundFpsLimit"}};
+        private static final String[][] SERVERS = {{"HolyWorld", "\u00a7b"}, {"FunTime", "\u00a7c"}, {"ReallyWorld", "\u00a7a"}};
+        private static int tab = 1;
+        private boolean nameSettings;
+        private final long opened = System.currentTimeMillis();
 
         Menu() {
             super(Text.literal("swag_visual"));
@@ -180,61 +186,148 @@ public class Visuals implements ClientModInitializer {
             return false;
         }
 
+        private int x() { return width / 2 - 160; }
+        private int y() { return height / 2 - 105; }
+
+        @Override
+        protected void init() {
+            if (!nameSettings) return;
+            field(y() + 92, "nick", client.getSession().getUsername());
+            field(y() + 132, "rank", "PREMIUM");
+        }
+
+        private void field(int fy, String name, String def) {
+            TextFieldWidget f = new TextFieldWidget(textRenderer, x() + 100, fy, 200, 18, Text.literal(name));
+            f.setMaxLength(24);
+            f.setText(Extras.text(name, def));
+            f.setChangedListener(s -> Extras.set(name, s));
+            addDrawableChild(f);
+        }
+
         @Override
         public void renderBackground(DrawContext ctx, int mx, int my, float delta) {
-            ctx.fill(0, 0, width, height, 0x90000000);
+            ctx.fill(0, 0, width, height, 0x80000000);
+            card(ctx, x(), y(), 320, 210);
+            ctx.fill(x() + 2, y(), x() + 88, y() + 210, 0x60000000);
+            ctx.fillGradient(x() + 2, y(), x() + 318, y() + 2, ACCENT, 0xFF5BC8FF);
         }
 
-        private boolean state(int col, String n) {
+        private boolean state(String n) {
             if (n.equals("hud")) return hud;
             if (n.equals("fullbright")) return fullbright;
-            return col == 0 ? on(n) : Extras.flag(n);
+            if (n.equals("toggleSprint")) return client.options.getSprintToggled().getValue();
+            if (n.equals("toggleSneak")) return client.options.getSneakToggled().getValue();
+            if (n.equals("bigItems")) return Extras.number("itemScale", 1) > 1;
+            return tab == 0 ? on(n) : Extras.flag(n);
         }
 
-        private int left() {
-            return width / 2 - 191;
+        private void toggle(String n) {
+            boolean next = !state(n);
+            if (n.equals("hud")) hud = next;
+            else if (n.equals("fullbright")) fullbright = next;
+            else if (n.equals("toggleSprint")) client.options.getSprintToggled().setValue(next);
+            else if (n.equals("toggleSneak")) client.options.getSneakToggled().setValue(next);
+            else if (n.equals("bigItems")) Extras.set("itemScale", next ? 1.6 : 1.0);
+            else if (tab == 0) save(n, next);
+            else Extras.set(n, next);
+            if (n.equals("fpsBoost")) {
+                client.options.getEntityShadows().setValue(!next);
+                client.options.getEntityDistanceScaling().setValue(next ? 0.5 : 1.0);
+            }
+            if (n.equals("noDynamicFov") && !next) client.options.getFovEffectScale().setValue(1.0);
         }
 
         @Override
         public void render(DrawContext ctx, int mx, int my, float delta) {
             super.render(ctx, mx, my, delta);
-            int top = height / 2 - 70;
-            ctx.drawCenteredTextWithShadow(textRenderer, "swag_visual", width / 2, top - 16, ACCENT);
-            for (int c = 0; c < 3; c++) {
-                int x = left() + c * 130;
-                card(ctx, x, top, 122, 22 + ITEMS[c].length * 18);
-                ctx.drawTextWithShadow(textRenderer, TITLES[c], x + 8, top + 7, ACCENT);
-                for (int i = 0; i < ITEMS[c].length; i++) {
-                    int y = top + 20 + i * 18;
-                    boolean active = state(c, ITEMS[c][i]);
-                    boolean hover = mx >= x && mx < x + 122 && my >= y && my < y + 18;
-                    if (hover) ctx.fill(x + 3, y, x + 119, y + 17, 0x30FFFFFF);
-                    ctx.drawTextWithShadow(textRenderer, ITEMS[c][i], x + 8, y + 5,
-                            active ? 0xFFFFFFFF : 0xFF80808C);
-                    ctx.fill(x + 108, y + 6, x + 114, y + 12, active ? ACCENT : 0xFF404048);
-                }
+            int x = x(), y = y();
+            ctx.drawTextWithShadow(textRenderer, "swag_visual", x + 12, y + 12, ACCENT);
+            for (int i = 0; i < TABS.length; i++) {
+                int ty = y + 34 + i * 24;
+                if (i == tab) card(ctx, x + 8, ty, 72, 20);
+                ctx.drawTextWithShadow(textRenderer, TABS[i], x + 18, ty + 6, i == tab ? 0xFFFFFFFF : 0xFF8A8A99);
             }
+            if (nameSettings) {
+                ctx.drawTextWithShadow(textRenderer, "< Name Tags", x + 100, y + 14, ACCENT);
+                for (int i = 0; i < 3; i++) {
+                    int bx = x + 100 + i * 70;
+                    card(ctx, bx, y + 40, 66, 20);
+                    boolean sel = Extras.text("server", "HolyWorld").equals(SERVERS[i][0]);
+                    ctx.drawCenteredTextWithShadow(textRenderer, (sel ? SERVERS[i][1] : "\u00a77") + SERVERS[i][0], bx + 33, y + 46, -1);
+                }
+                ctx.drawTextWithShadow(textRenderer, "Nick", x + 100, y + 80, 0xFF8A8A99);
+                ctx.drawTextWithShadow(textRenderer, "Donate", x + 100, y + 120, 0xFF8A8A99);
+                ctx.drawTextWithShadow(textRenderer, fakeName(), x + 100, y + 170, -1);
+                return;
+            }
+            float anim = Math.min(1f, (System.currentTimeMillis() - opened) / 200f);
+            for (int i = 0; i < ITEMS[tab].length; i++) {
+                String n = ITEMS[tab][i];
+                int ry = y + 10 + i * 24, rx = x + 96 + (int) ((1 - anim) * 20);
+                boolean hover = mx >= x + 96 && mx < x + 312 && my >= ry && my < ry + 22;
+                ctx.fill(rx, ry, rx + 216, ry + 22, hover ? 0x40A875FF : 0x25FFFFFF);
+                ctx.drawTextWithShadow(textRenderer, n, rx + 8, ry + 7, -1);
+                boolean active = state(n);
+                int sx = rx + 186;
+                card(ctx, sx, ry + 5, 24, 12);
+                ctx.fill(sx + 2, ry + 6, sx + 22, ry + 16, active ? ACCENT : 0xFF34343E);
+                int knob = active ? sx + 13 : sx + 3;
+                ctx.fill(knob, ry + 7, knob + 8, ry + 15, -1);
+            }
+        }
+
+        static String fakeName() {
+            String server = Extras.text("server", "HolyWorld");
+            String color = SERVERS[0][1];
+            for (String[] s : SERVERS) if (s[0].equals(server)) color = s[1];
+            String me = MinecraftClient.getInstance().getSession().getUsername();
+            return color + "[" + Extras.text("rank", "PREMIUM") + "] \u00a7f" + Extras.text("nick", me);
         }
 
         @Override
         public boolean mouseClicked(double mx, double my, int button) {
-            int top = height / 2 - 70;
-            for (int c = 0; c < 3; c++) {
-                int x = left() + c * 130;
-                for (int i = 0; i < ITEMS[c].length; i++) {
-                    int y = top + 20 + i * 18;
-                    if (mx < x || mx >= x + 122 || my < y || my >= y + 18) continue;
-                    String n = ITEMS[c][i];
-                    boolean next = !state(c, n);
-                    if (n.equals("hud")) hud = next;
-                    else if (n.equals("fullbright")) fullbright = next;
-                    else if (c == 0) save(n, next);
-                    else Extras.set(n, next);
-                    if (n.equals("noDynamicFov") && !next) client.options.getFovEffectScale().setValue(1.0);
+            int x = x(), y = y();
+            for (int i = 0; i < TABS.length; i++) {
+                if (mx >= x + 8 && mx < x + 80 && my >= y + 34 + i * 24 && my < y + 54 + i * 24) {
+                    tab = i;
+                    nameSettings = false;
+                    clearAndInit();
                     return true;
                 }
             }
+            if (nameSettings) {
+                if (my >= y + 8 && my < y + 26 && mx >= x + 96 && mx < x + 180) {
+                    nameSettings = false;
+                    clearAndInit();
+                    return true;
+                }
+                for (int i = 0; i < 3; i++) {
+                    if (mx >= x + 100 + i * 70 && mx < x + 166 + i * 70 && my >= y + 40 && my < y + 60) {
+                        Extras.set("server", SERVERS[i][0]);
+                        return true;
+                    }
+                }
+                return super.mouseClicked(mx, my, button);
+            }
+            for (int i = 0; i < ITEMS[tab].length; i++) {
+                int ry = y + 10 + i * 24;
+                if (mx < x + 96 || mx >= x + 312 || my < ry || my >= ry + 22) continue;
+                if (ITEMS[tab][i].equals("nameTags") && button == 1) {
+                    nameSettings = true;
+                    clearAndInit();
+                } else {
+                    toggle(ITEMS[tab][i]);
+                }
+                return true;
+            }
             return super.mouseClicked(mx, my, button);
         }
+    }
+
+    public static String replaceName(String s) {
+        var mc = MinecraftClient.getInstance();
+        if (mc == null || mc.getSession() == null || !Extras.flag("nameTags")) return s;
+        String me = mc.getSession().getUsername();
+        return me.isEmpty() || !s.contains(me) ? s : s.replace(me, Menu.fakeName() + "\u00a7r");
     }
 }
