@@ -46,6 +46,9 @@ public class Visuals implements ClientModInitializer {
         Extras.init();
         Effects.init();
         MainMenu.init();
+        Music.init();
+        More.init();
+        Seasons.init();
         zoom = key("Zoom", GLFW.GLFW_KEY_C);
         KeyBinding hudKey = key("Toggle HUD", GLFW.GLFW_KEY_H);
         KeyBinding brightKey = key("Toggle FullBright", GLFW.GLFW_KEY_B);
@@ -60,6 +63,11 @@ public class Visuals implements ClientModInitializer {
         });
         HudRenderCallback.EVENT.register((ctx, tick) -> {
             Effects.overlay(ctx);
+            if (!MinecraftClient.getInstance().options.hudHidden) {
+                Seasons.draw(ctx);
+                Seasons.hitMarker(ctx);
+            }
+            More.overlay(ctx);
             render(ctx);
         });
     }
@@ -100,7 +108,7 @@ public class Visuals implements ClientModInitializer {
         }
     }
 
-    private static final String[] ELEMENTS = {"info", "effects", "armor", "keys", "target"};
+    private static final String[] ELEMENTS = {"info", "effects", "armor", "keys", "target", "music", "session"};
     private static final Map<String, int[]> bounds = new HashMap<>();
     private final List<String> effects = new ArrayList<>();
     private final Deque<Long> rightClicks = new ArrayDeque<>();
@@ -129,6 +137,8 @@ public class Visuals implements ClientModInitializer {
         bounds.clear();
         int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
         element(ctx, "info", 6, 6, preview);
+        element(ctx, "session", 6, sh - 90, preview);
+        element(ctx, "music", sw / 2 - 70, 6, preview);
         element(ctx, "effects", 6, 82, preview);
         element(ctx, "armor", sw / 2 + 98, sh - 24, preview);
         element(ctx, "keys", sw - 72, 6, preview);
@@ -136,7 +146,9 @@ public class Visuals implements ClientModInitializer {
     }
 
     private void element(DrawContext ctx, String id, int dx, int dy, boolean preview) {
-        if (id.equals("info") ? !(on("fps") || on("coords")) : !on(id)) return;
+        boolean visible = id.equals("info") ? on("fps") || on("coords")
+                : id.equals("session") ? Extras.flag("session") : on(id);
+        if (!visible) return;
         String[] pos = cfg.getProperty("pos." + id, "").split(",");
         int x = dx, y = dy;
         if (pos.length == 2) {
@@ -151,6 +163,8 @@ public class Visuals implements ClientModInitializer {
         y = Math.max(0, Math.min(y, ctx.getScaledWindowHeight() - last[1]));
         int[] size = switch (id) {
             case "info" -> info(ctx, x, y);
+            case "session" -> More.session(ctx, x, y);
+            case "music" -> preview || Music.playing() ? Music.widget(ctx, x, y) : null;
             case "effects" -> effects(ctx, x, y, preview);
             case "armor" -> armor(ctx, x, y, preview);
             case "keys" -> keys(ctx, x, y);
@@ -329,13 +343,14 @@ public class Visuals implements ClientModInitializer {
     }
 
     static class Menu extends Screen {
-        private static final String[] TABS = {"HUD", "Visuals", "Utility", "Effects"};
+        private static final String[] TABS = {"HUD", "Visuals", "Utility", "Effects", "More"};
         private static final String[][] ITEMS = {
-            {"hud", "fps", "coords", "effects", "armor", "keys", "target"},
+            {"hud", "fps", "coords", "effects", "armor", "keys", "target", "music"},
             {"nameTags", "fullbright", "crosshair", "timeChanger", "clearWeather", "noDynamicFov", "bigItems", "weatherColor"},
             {"fpsBoost", "toggleSprint", "toggleSneak", "antiSpam", "compactTab", "compactBossbar",
              "hideScoreboard", "backgroundFpsLimit"},
-            {"jumpCircle", "trails", "hitParticles", "hitSound", "killEffect", "chinaHat", "ambient", "lowHealth"}};
+            {"jumpCircle", "trails", "hitParticles", "hitSound", "killEffect", "chinaHat", "ambient", "lowHealth"},
+            {"fireflies", "notifications", "potionAlert", "armorAlert", "session", "season", "hitMarker"}};
         private static final String[][] SERVERS = {{"HolyWorld", "\u00a7b"}, {"FunTime", "\u00a7c"}, {"ReallyWorld", "\u00a7a"}};
         private static int tab = 1;
         private boolean nameSettings;
@@ -383,10 +398,16 @@ public class Visuals implements ClientModInitializer {
             if (n.equals("toggleSprint")) return client.options.getSprintToggled().getValue();
             if (n.equals("toggleSneak")) return client.options.getSneakToggled().getValue();
             if (n.equals("bigItems")) return Extras.number("itemScale", 1) > 1;
+            if (n.equals("season")) return Seasons.active();
             return tab == 0 ? on(n) : Extras.flag(n);
         }
 
         private void toggle(String n) {
+            if (n.equals("season")) {
+                Seasons.next();
+                More.push(Seasons.label());
+                return;
+            }
             boolean next = !state(n);
             if (n.equals("hud")) hud = next;
             else if (n.equals("fullbright")) fullbright = next;
@@ -395,6 +416,7 @@ public class Visuals implements ClientModInitializer {
             else if (n.equals("bigItems")) Extras.set("itemScale", next ? 1.6 : 1.0);
             else if (tab == 0) save(n, next);
             else Extras.set(n, next);
+            More.push(n + (next ? " включён" : " выключен"));
             if (n.equals("fpsBoost")) {
                 client.options.getEntityShadows().setValue(!next);
                 client.options.getEntityDistanceScaling().setValue(next ? 0.5 : 1.0);
@@ -406,6 +428,7 @@ public class Visuals implements ClientModInitializer {
         public void render(DrawContext ctx, int mx, int my, float delta) {
             super.render(ctx, mx, my, delta);
             int x = x(), y = y();
+            Music.controls(ctx, x, y + 216, mx, my);
             Ui.title(ctx, textRenderer, "swag visual", x + 12, y + 12);
             ctx.drawTextWithShadow(textRenderer, "Theme", x + 12, y + 130, 0xFF8A8A99);
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
@@ -419,10 +442,10 @@ public class Visuals implements ClientModInitializer {
             Ui.round(ctx, x + 8, y + 180, 72, 20, 5, 0x30FFFFFF);
             ctx.drawCenteredTextWithShadow(textRenderer, "Edit HUD", x + 44, y + 186, -1);
             for (int i = 0; i < TABS.length; i++) {
-                int ty = y + 34 + i * 24;
+                int ty = y + 32 + i * 19;
                 float sel = Ui.anim("tab." + i, i == tab ? 1 : 0);
-                Ui.round(ctx, x + 8, ty, 72, 20, 5, Ui.alpha(Ui.accent(), (int) (sel * 80)));
-                ctx.drawTextWithShadow(textRenderer, TABS[i], x + 18, ty + 6, i == tab ? 0xFFFFFFFF : 0xFF8A8A99);
+                Ui.round(ctx, x + 8, ty, 72, 18, 5, Ui.alpha(Ui.accent(), (int) (sel * 80)));
+                ctx.drawTextWithShadow(textRenderer, TABS[i], x + 18, ty + 5, i == tab ? 0xFFFFFFFF : 0xFF8A8A99);
             }
             if (nameSettings) {
                 ctx.drawTextWithShadow(textRenderer, "< Name Tags", x + 100, y + 14, Ui.accent());
@@ -445,7 +468,7 @@ public class Visuals implements ClientModInitializer {
                 float h = Ui.anim("hover." + n, hover ? 1 : 0);
                 float t = Ui.anim("switch." + n, state(n) ? 1 : 0);
                 Ui.round(ctx, rx, ry, 216, 22, 5, Ui.mix(0x18FFFFFF, Ui.alpha(Ui.accent(), 0x48), h));
-                ctx.drawTextWithShadow(textRenderer, n, rx + 8, ry + 7, -1);
+                ctx.drawTextWithShadow(textRenderer, n.equals("season") ? Seasons.label() : n, rx + 8, ry + 7, -1);
                 int sx = rx + 186;
                 Ui.round(ctx, sx, ry + 5, 24, 12, 6, Ui.mix(0xFF34343E, Ui.accent(), t));
                 Ui.round(ctx, sx + 2 + (int) (12 * t), ry + 7, 8, 8, 4, -1);
@@ -463,6 +486,7 @@ public class Visuals implements ClientModInitializer {
         @Override
         public boolean mouseClicked(double mx, double my, int button) {
             int x = x(), y = y();
+            if (button == 0 && Music.click(mx, my, x, y + 216)) return true;
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
                 if (mx >= x + 9 + i * 14 && mx < x + 23 + i * 14 && my >= y + 143 && my < y + 157) {
                     Ui.theme = i;
@@ -475,7 +499,7 @@ public class Visuals implements ClientModInitializer {
                 return true;
             }
             for (int i = 0; i < TABS.length; i++) {
-                if (mx >= x + 8 && mx < x + 80 && my >= y + 34 + i * 24 && my < y + 54 + i * 24) {
+                if (mx >= x + 8 && mx < x + 80 && my >= y + 32 + i * 19 && my < y + 50 + i * 19) {
                     tab = i;
                     nameSettings = false;
                     clearAndInit();

@@ -89,8 +89,11 @@ public class MainMenu extends Screen {
     public void render(DrawContext ctx, int mx, int my, float delta) {
         super.render(ctx, mx, my, delta);
 
+        Seasons.draw(ctx);
         logo(ctx, width / 2, top() - 48);
         ctx.drawCenteredTextWithShadow(textRenderer, "visual", width / 2, top() - 18, 0xFFD8D8E4);
+
+        Music.controls(ctx, width / 2 - Music.W / 2, height - Music.H - 6, mx, my);
 
         for (int i = 0; i < BUTTONS.length; i++) {
             float h = Ui.anim("menu." + i, over(mx, my, i) ? 1 : 0);
@@ -105,6 +108,7 @@ public class MainMenu extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (button == 0 && Music.click(mx, my, width / 2 - Music.W / 2, height - Music.H - 6)) return true;
         for (int i = 0; button == 0 && i < BUTTONS.length; i++) {
             if (!over(mx, my, i)) continue;
             switch (i) {
