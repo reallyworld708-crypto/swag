@@ -18,7 +18,7 @@ public class MainMenu extends Screen {
         super(Text.literal("swag visual"));
     }
 
-    static void init() {
+    static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (!vanilla && mc.currentScreen != null && mc.currentScreen.getClass() == TitleScreen.class) {
                 mc.setScreen(new MainMenu());
