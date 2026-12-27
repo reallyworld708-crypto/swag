@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.CloudRenderMode;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
@@ -81,6 +82,7 @@ public class Extras {
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             limitFps(mc);
+            fpsBoost(mc);
             while (sprint.wasPressed()) {
                 var o = mc.options.getSprintToggled();
                 o.setValue(!o.getValue());
@@ -103,6 +105,39 @@ public class Extras {
                 mc.world.setThunderGradient(0);
             }
         });
+    }
+
+    /** Снижает тяжёлые настройки графики и возвращает прежние при выключении. */
+    private static void fpsBoost(MinecraftClient mc) {
+        boolean on = flag("fpsBoost");
+        String backup = text("boostBackup", "");
+        if (on == !backup.isEmpty()) return;
+        var o = mc.options;
+        if (on) {
+            String old = o.getViewDistance().getValue() + "," + o.getSimulationDistance().getValue() + ","
+                    + o.getBiomeBlendRadius().getValue() + "," + o.getAo().getValue() + ","
+                    + o.getCloudRenderMode().getValue().name();
+            o.getViewDistance().setValue(Math.min(o.getViewDistance().getValue(), 6));
+            o.getSimulationDistance().setValue(5);
+            o.getBiomeBlendRadius().setValue(0);
+            o.getAo().setValue(false);
+            o.getCloudRenderMode().setValue(CloudRenderMode.OFF);
+            o.getEntityShadows().setValue(false);
+            o.getEntityDistanceScaling().setValue(0.5);
+            set("boostBackup", old);
+        } else {
+            String[] v = backup.split(",");
+            try {
+                o.getViewDistance().setValue(Integer.parseInt(v[0]));
+                o.getSimulationDistance().setValue(Integer.parseInt(v[1]));
+                o.getBiomeBlendRadius().setValue(Integer.parseInt(v[2]));
+                o.getAo().setValue(Boolean.parseBoolean(v[3]));
+                o.getCloudRenderMode().setValue(CloudRenderMode.valueOf(v[4]));
+            } catch (RuntimeException ignored) {
+            }
+            set("boostBackup", "");
+        }
+        o.write();
     }
 
     private static void limitFps(MinecraftClient mc) {

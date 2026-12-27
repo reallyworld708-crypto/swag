@@ -352,7 +352,25 @@ public class Visuals implements ClientModInitializer {
             {"jumpCircle", "trails", "hitParticles", "hitSound", "killEffect", "chinaHat", "ambient", "lowHealth"},
             {"fireflies", "notifications", "potionAlert", "armorAlert", "session", "season", "hitMarker"}};
         private static final String[][] SERVERS = {{"HolyWorld", "\u00a7b"}, {"FunTime", "\u00a7c"}, {"ReallyWorld", "\u00a7a"}};
+        // Порядок как в SERVERS: HolyWorld, FunTime, ReallyWorld
+        private static final String[][] RANKS = {
+            {"GRIEFER", "MUSTANG", "GHAST", "WITHER", "KRAKEN", "DRAGON", "STINGER", "ETERNITY"},
+            {"Барон", "Страж", "Герой", "Аспид", "Сквид", "Глава", "Элита", "Титан", "Принц", "Князь", "Герцог"},
+            {"HERO", "TITAN", "AVENGER", "OVERLORD", "MAGISTER", "IMPERATOR", "DRAGON", "GOD"}};
         private static int tab = 1;
+
+        private static void nextRank() {
+            int server = 0;
+            for (int i = 0; i < SERVERS.length; i++) {
+                if (SERVERS[i][0].equals(Extras.text("server", "HolyWorld"))) server = i;
+            }
+            String[] list = RANKS[server];
+            int next = 0;
+            for (int i = 0; i < list.length; i++) {
+                if (list[i].equals(Extras.text("rank", ""))) next = (i + 1) % list.length;
+            }
+            Extras.set("rank", list[next]);
+        }
         private boolean nameSettings;
         private final long opened = System.currentTimeMillis();
 
@@ -458,6 +476,7 @@ public class Visuals implements ClientModInitializer {
                 ctx.drawTextWithShadow(textRenderer, "Nick", x + 100, y + 80, 0xFF8A8A99);
                 ctx.drawTextWithShadow(textRenderer, "Donate", x + 100, y + 120, 0xFF8A8A99);
                 ctx.drawTextWithShadow(textRenderer, fakeName(), x + 100, y + 170, -1);
+                ctx.drawTextWithShadow(textRenderer, "Клик по нику: следующий донат", x + 100, y + 186, 0xFF8A8A99);
                 return;
             }
             for (int i = 0; i < ITEMS[tab].length; i++) {
@@ -507,6 +526,11 @@ public class Visuals implements ClientModInitializer {
                 }
             }
             if (nameSettings) {
+                if (mx >= x + 100 && mx < x + 312 && my >= y + 164 && my < y + 182) {
+                    nextRank();
+                    clearAndInit();
+                    return true;
+                }
                 if (my >= y + 8 && my < y + 26 && mx >= x + 96 && mx < x + 180) {
                     nameSettings = false;
                     clearAndInit();
