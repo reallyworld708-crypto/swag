@@ -45,7 +45,7 @@ public class Visuals implements ClientModInitializer {
         }
         Extras.init();
         Effects.init();
-        MainMenu.init();
+        MainMenu.register();
         Music.init();
         More.init();
         Seasons.init();
