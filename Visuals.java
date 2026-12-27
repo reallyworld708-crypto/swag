@@ -45,10 +45,12 @@ public class Visuals implements ClientModInitializer {
         }
         Extras.init();
         Effects.init();
-        MainMenu.init();
+        MainMenu.register();
         Music.init();
         More.init();
         Seasons.init();
+        TargetMarker.init();
+        Combat.init();
         zoom = key("Zoom", GLFW.GLFW_KEY_C);
         KeyBinding hudKey = key("Toggle HUD", GLFW.GLFW_KEY_H);
         KeyBinding brightKey = key("Toggle FullBright", GLFW.GLFW_KEY_B);
@@ -254,16 +256,18 @@ public class Visuals implements ClientModInitializer {
     /** Только то, на что игрок сам навёл прицел. */
     private int[] target(DrawContext ctx, int x, int y, boolean preview) {
         var mc = MinecraftClient.getInstance();
-        LivingEntity e = mc.targetedEntity instanceof LivingEntity l && !l.isInvisible() ? l : null;
+        LivingEntity e = TargetMarker.target();
         if (e == null && !preview) return null;
         String name = e == null ? "Target" : e.getName().getString();
         float hp = e == null ? 14 : e.getHealth(), max = e == null ? 20 : e.getMaxHealth();
         int w = Math.max(110, mc.textRenderer.getWidth(name) + 16);
         float part = Ui.anim("target.hp", Math.min(1f, hp / Math.max(1f, max)));
+        float lag = Ui.anim("target.lag", part, 260f);
         Ui.panel(ctx, x, y, w, 34);
         ctx.drawTextWithShadow(mc.textRenderer, name, x + 8, y + 6, -1);
         ctx.drawTextWithShadow(mc.textRenderer, String.format("%.1f HP", hp), x + 8, y + 17, 0xFF9A9AAA);
         Ui.round(ctx, x + 8, y + 28, w - 16, 3, 1, 0xFF2A2A33);
+        Ui.round(ctx, x + 8, y + 28, (int) ((w - 16) * lag), 3, 1, 0xFFE8E8F0);
         Ui.bar(ctx, x + 8, y + 28, (int) ((w - 16) * part), 3);
         return new int[]{w, 34};
     }
@@ -343,16 +347,35 @@ public class Visuals implements ClientModInitializer {
     }
 
     static class Menu extends Screen {
-        private static final String[] TABS = {"HUD", "Visuals", "Utility", "Effects", "More"};
+        private static final String[] TABS = {"HUD", "Visuals", "Utility", "Effects", "More", "Combat"};
         private static final String[][] ITEMS = {
             {"hud", "fps", "coords", "effects", "armor", "keys", "target", "music"},
             {"nameTags", "fullbright", "crosshair", "timeChanger", "clearWeather", "noDynamicFov", "bigItems", "weatherColor"},
             {"fpsBoost", "toggleSprint", "toggleSneak", "antiSpam", "compactTab", "compactBossbar",
              "hideScoreboard", "backgroundFpsLimit"},
             {"jumpCircle", "trails", "hitParticles", "hitSound", "killEffect", "chinaHat", "ambient", "lowHealth"},
-            {"fireflies", "notifications", "potionAlert", "armorAlert", "session", "season", "hitMarker"}};
+            {"fireflies", "notifications", "potionAlert", "armorAlert", "session", "season", "hitMarker"},
+            {"targetMarker", "combo", "cooldownBar", "hitWave"}};
         private static final String[][] SERVERS = {{"HolyWorld", "\u00a7b"}, {"FunTime", "\u00a7c"}, {"ReallyWorld", "\u00a7a"}};
+        // Порядок как в SERVERS: HolyWorld, FunTime, ReallyWorld
+        private static final String[][] RANKS = {
+            {"GRIEFER", "MUSTANG", "GHAST", "WITHER", "KRAKEN", "DRAGON", "STINGER", "ETERNITY"},
+            {"Барон", "Страж", "Герой", "Аспид", "Сквид", "Глава", "Элита", "Титан", "Принц", "Князь", "Герцог"},
+            {"HERO", "TITAN", "AVENGER", "OVERLORD", "MAGISTER", "IMPERATOR", "DRAGON", "GOD"}};
         private static int tab = 1;
+
+        private static void nextRank() {
+            int server = 0;
+            for (int i = 0; i < SERVERS.length; i++) {
+                if (SERVERS[i][0].equals(Extras.text("server", "HolyWorld"))) server = i;
+            }
+            String[] list = RANKS[server];
+            int next = 0;
+            for (int i = 0; i < list.length; i++) {
+                if (list[i].equals(Extras.text("rank", ""))) next = (i + 1) % list.length;
+            }
+            Extras.set("rank", list[next]);
+        }
         private boolean nameSettings;
         private final long opened = System.currentTimeMillis();
 
@@ -365,8 +388,67 @@ public class Visuals implements ClientModInitializer {
             return false;
         }
 
-        private int x() { return width / 2 - 160; }
-        private int y() { return height / 2 - 105; }
+        private int x() { return width / 2 - 210; }
+        private int y() {
+            float left = 1f - Math.min(1f, (System.currentTimeMillis() - opened) / 260f);
+            return height / 2 - 140 + (int) (left * left * left * 30);
+        }
+        private String query = "";
+
+        /** Что показывать: вкладка или результаты поиска по всем вкладкам. */
+        private List<String> visible() {
+            if (query.isEmpty()) return List.of(ITEMS[tab]);
+            List<String> found = new ArrayList<>();
+            for (String[] group : ITEMS) {
+                for (String n : group) {
+                    if (n.toLowerCase(Locale.ROOT).contains(query) && found.size() < 10) found.add(n);
+                }
+            }
+            return found;
+        }
+
+        private static String about(String n) {
+            return switch (n) {
+                case "hud" -> "Весь интерфейс";
+                case "fps" -> "FPS и пинг";
+                case "coords" -> "Координаты и биом";
+                case "effects" -> "Активные эффекты";
+                case "armor" -> "Прочность брони";
+                case "keys" -> "Клавиши и CPS";
+                case "target" -> "Панель цели";
+                case "music" -> "Плеер на экране";
+                case "jumpCircle" -> "Круг при прыжке";
+                case "trails" -> "След за тобой";
+                case "hitParticles" -> "Искры при ударе";
+                case "hitSound" -> "Звук удара";
+                case "killEffect" -> "Эффект убийства";
+                case "chinaHat" -> "Шляпа (3-е лицо)";
+                case "ambient" -> "Частицы вокруг";
+                case "lowHealth" -> "Мало здоровья";
+                case "targetMarker" -> "Кольцо на цели";
+                case "combo" -> "Счётчик ударов";
+                case "cooldownBar" -> "Перезарядка удара";
+                case "hitWave" -> "Волна от удара";
+                case "nameTags" -> "ПКМ: настройки";
+                default -> "Вкл / выкл";
+            };
+        }
+
+        @Override
+        public boolean charTyped(char c, int modifiers) {
+            if (nameSettings) return super.charTyped(c, modifiers);
+            if (query.length() < 16 && Character.isLetterOrDigit(c)) query += Character.toLowerCase(c);
+            return true;
+        }
+
+        @Override
+        public boolean keyPressed(int code, int scan, int modifiers) {
+            if (!nameSettings && code == GLFW.GLFW_KEY_BACKSPACE && !query.isEmpty()) {
+                query = query.substring(0, query.length() - 1);
+                return true;
+            }
+            return super.keyPressed(code, scan, modifiers);
+        }
 
         @Override
         protected void init() {
@@ -387,9 +469,9 @@ public class Visuals implements ClientModInitializer {
         public void renderBackground(DrawContext ctx, int mx, int my, float delta) {
             float open = Math.min(1f, (System.currentTimeMillis() - opened) / 200f);
             ctx.fill(0, 0, width, height, (int) (0x90 * open) << 24);
-            Ui.panel(ctx, x(), y(), 320, 210);
-            Ui.round(ctx, x(), y(), 88, 210, 5, 0x50000000);
-            Ui.bar(ctx, x() + 6, y(), 308, 2);
+            ctx.fillGradient(0, height / 2, width, height, 0, Ui.alpha(Ui.accent(), (int) (70 * open)));
+            Ui.panel(ctx, x(), y(), 420, 250);
+            Ui.round(ctx, x() + 4, y() + 4, 84, 242, 6, 0x40000000);
         }
 
         private boolean state(String n) {
@@ -399,7 +481,7 @@ public class Visuals implements ClientModInitializer {
             if (n.equals("toggleSneak")) return client.options.getSneakToggled().getValue();
             if (n.equals("bigItems")) return Extras.number("itemScale", 1) > 1;
             if (n.equals("season")) return Seasons.active();
-            return tab == 0 ? on(n) : Extras.flag(n);
+            return List.of(ITEMS[0]).contains(n) ? on(n) : Extras.flag(n);
         }
 
         private void toggle(String n) {
@@ -414,7 +496,7 @@ public class Visuals implements ClientModInitializer {
             else if (n.equals("toggleSprint")) client.options.getSprintToggled().setValue(next);
             else if (n.equals("toggleSneak")) client.options.getSneakToggled().setValue(next);
             else if (n.equals("bigItems")) Extras.set("itemScale", next ? 1.6 : 1.0);
-            else if (tab == 0) save(n, next);
+            else if (List.of(ITEMS[0]).contains(n)) save(n, next);
             else Extras.set(n, next);
             More.push(n + (next ? " включён" : " выключен"));
             if (n.equals("fpsBoost")) {
@@ -428,7 +510,7 @@ public class Visuals implements ClientModInitializer {
         public void render(DrawContext ctx, int mx, int my, float delta) {
             super.render(ctx, mx, my, delta);
             int x = x(), y = y();
-            Music.controls(ctx, x, y + 216, mx, my);
+            Music.controls(ctx, x + 50, y + 256, mx, my);
             Ui.title(ctx, textRenderer, "swag visual", x + 12, y + 12);
             ctx.drawTextWithShadow(textRenderer, "Theme", x + 12, y + 130, 0xFF8A8A99);
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
@@ -442,10 +524,10 @@ public class Visuals implements ClientModInitializer {
             Ui.round(ctx, x + 8, y + 180, 72, 20, 5, 0x30FFFFFF);
             ctx.drawCenteredTextWithShadow(textRenderer, "Edit HUD", x + 44, y + 186, -1);
             for (int i = 0; i < TABS.length; i++) {
-                int ty = y + 32 + i * 19;
+                int ty = y + 32 + i * 16;
                 float sel = Ui.anim("tab." + i, i == tab ? 1 : 0);
-                Ui.round(ctx, x + 8, ty, 72, 18, 5, Ui.alpha(Ui.accent(), (int) (sel * 80)));
-                ctx.drawTextWithShadow(textRenderer, TABS[i], x + 18, ty + 5, i == tab ? 0xFFFFFFFF : 0xFF8A8A99);
+                Ui.round(ctx, x + 8, ty, 72, 15, 5, Ui.alpha(Ui.accent(), (int) (sel * 80)));
+                ctx.drawTextWithShadow(textRenderer, TABS[i], x + 18, ty + 4, i == tab ? 0xFFFFFFFF : 0xFF8A8A99);
             }
             if (nameSettings) {
                 ctx.drawTextWithShadow(textRenderer, "< Name Tags", x + 100, y + 14, Ui.accent());
@@ -458,22 +540,35 @@ public class Visuals implements ClientModInitializer {
                 ctx.drawTextWithShadow(textRenderer, "Nick", x + 100, y + 80, 0xFF8A8A99);
                 ctx.drawTextWithShadow(textRenderer, "Donate", x + 100, y + 120, 0xFF8A8A99);
                 ctx.drawTextWithShadow(textRenderer, fakeName(), x + 100, y + 170, -1);
+                ctx.drawTextWithShadow(textRenderer, "Клик по нику: следующий донат", x + 100, y + 186, 0xFF8A8A99);
                 return;
             }
-            for (int i = 0; i < ITEMS[tab].length; i++) {
-                String n = ITEMS[tab][i];
-                float slide = Math.max(0f, Math.min(1f, (System.currentTimeMillis() - opened - i * 30) / 200f));
-                int ry = y + 10 + i * 24, rx = x + 96 + (int) ((1 - slide) * (1 - slide) * 40);
-                boolean hover = mx >= x + 96 && mx < x + 312 && my >= ry && my < ry + 22;
+            ctx.drawTextWithShadow(textRenderer, query.isEmpty() ? "Поиск: просто печатай" : "Поиск: " + query + "_",
+                    x + 100, y + 14, query.isEmpty() ? 0xFF6E6E80 : -1);
+            Ui.bar(ctx, x + 100, y + 27, 308, 1);
+            List<String> list = visible();
+            for (int i = 0; i < list.size(); i++) {
+                String n = list.get(i);
+                float slide = Math.max(0f, Math.min(1f, (System.currentTimeMillis() - opened - i * 35) / 240f));
+                int rx = cardX(i), ry = cardY(i) + (int) ((1 - slide) * (1 - slide) * 24);
+                boolean hover = mx >= rx && mx < rx + 152 && my >= ry && my < ry + 36;
                 float h = Ui.anim("hover." + n, hover ? 1 : 0);
-                float t = Ui.anim("switch." + n, state(n) ? 1 : 0);
-                Ui.round(ctx, rx, ry, 216, 22, 5, Ui.mix(0x18FFFFFF, Ui.alpha(Ui.accent(), 0x48), h));
-                ctx.drawTextWithShadow(textRenderer, n.equals("season") ? Seasons.label() : n, rx + 8, ry + 7, -1);
-                int sx = rx + 186;
-                Ui.round(ctx, sx, ry + 5, 24, 12, 6, Ui.mix(0xFF34343E, Ui.accent(), t));
-                Ui.round(ctx, sx + 2 + (int) (12 * t), ry + 7, 8, 8, 4, -1);
+                float t = Ui.anim("switch." + n, state(n) ? 1 : 0, 90f);
+                Ui.round(ctx, rx - 1, ry - 1, 154, 38, 7, Ui.alpha(Ui.accent(), (int) (t * 90 + h * 60)));
+                Ui.round(ctx, rx, ry, 152, 36, 6, Ui.mix(0xF0171720, 0xF0262633, h));
+                Ui.round(ctx, rx, ry + 8, 3, 20, 1, Ui.alpha(Ui.flow(i * 12), (int) (t * 255)));
+                ctx.drawTextWithShadow(textRenderer, n.equals("season") ? Seasons.label() : n,
+                        rx + 9, ry + 8, Ui.mix(0xFFA0A0B0, 0xFFFFFFFF, t));
+                ctx.drawTextWithShadow(textRenderer, about(n), rx + 9, ry + 21, 0xFF6E6E80);
+                int sx = rx + 124;
+                Ui.round(ctx, sx, ry + 7, 22, 11, 5, Ui.mix(0xFF34343E, Ui.accent(), t));
+                Ui.round(ctx, sx + 2 + (int) (11 * t), ry + 9, 7, 7, 3, -1);
             }
         }
+
+        private int cardX(int i) { return x() + 100 + i % 2 * 156; }
+
+        private int cardY(int i) { return y() + 36 + i / 2 * 42; }
 
         static String fakeName() {
             String server = Extras.text("server", "HolyWorld");
@@ -486,7 +581,7 @@ public class Visuals implements ClientModInitializer {
         @Override
         public boolean mouseClicked(double mx, double my, int button) {
             int x = x(), y = y();
-            if (button == 0 && Music.click(mx, my, x, y + 216)) return true;
+            if (button == 0 && Music.click(mx, my, x + 50, y + 256)) return true;
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
                 if (mx >= x + 9 + i * 14 && mx < x + 23 + i * 14 && my >= y + 143 && my < y + 157) {
                     Ui.theme = i;
@@ -499,14 +594,20 @@ public class Visuals implements ClientModInitializer {
                 return true;
             }
             for (int i = 0; i < TABS.length; i++) {
-                if (mx >= x + 8 && mx < x + 80 && my >= y + 32 + i * 19 && my < y + 50 + i * 19) {
+                if (mx >= x + 8 && mx < x + 80 && my >= y + 32 + i * 16 && my < y + 47 + i * 16) {
                     tab = i;
+                    query = "";
                     nameSettings = false;
                     clearAndInit();
                     return true;
                 }
             }
             if (nameSettings) {
+                if (mx >= x + 100 && mx < x + 312 && my >= y + 164 && my < y + 182) {
+                    nextRank();
+                    clearAndInit();
+                    return true;
+                }
                 if (my >= y + 8 && my < y + 26 && mx >= x + 96 && mx < x + 180) {
                     nameSettings = false;
                     clearAndInit();
@@ -520,14 +621,15 @@ public class Visuals implements ClientModInitializer {
                 }
                 return super.mouseClicked(mx, my, button);
             }
-            for (int i = 0; i < ITEMS[tab].length; i++) {
-                int ry = y + 10 + i * 24;
-                if (mx < x + 96 || mx >= x + 312 || my < ry || my >= ry + 22) continue;
-                if (ITEMS[tab][i].equals("nameTags") && button == 1) {
+            List<String> list = visible();
+            for (int i = 0; i < list.size(); i++) {
+                int rx = cardX(i), ry = cardY(i);
+                if (mx < rx || mx >= rx + 152 || my < ry || my >= ry + 36) continue;
+                if (list.get(i).equals("nameTags") && button == 1) {
                     nameSettings = true;
                     clearAndInit();
                 } else {
-                    toggle(ITEMS[tab][i]);
+                    toggle(list.get(i));
                 }
                 return true;
             }

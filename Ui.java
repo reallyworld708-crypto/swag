@@ -33,10 +33,14 @@ final class Ui {
 
     /** Плавно тянет значение к цели, скорость не зависит от FPS. */
     static float anim(String id, float target) {
+        return anim(id, target, 60f);
+    }
+
+    static float anim(String id, float target, float speed) {
         long now = Util.getMeasuringTimeMs();
         float[] v = anims.computeIfAbsent(id, k -> new float[]{target, now});
         float dt = Math.min(100f, now - v[1]);
-        v[0] += (target - v[0]) * (1f - (float) Math.exp(-dt / 60f));
+        v[0] += (target - v[0]) * (1f - (float) Math.exp(-dt / speed));
         v[1] = now;
         return v[0];
     }
@@ -74,9 +78,11 @@ final class Ui {
     }
 
     static void panel(DrawContext ctx, int x, int y, int w, int h) {
-        round(ctx, x - 3, y - 2, w + 6, h + 6, 8, 0x14000000);
-        round(ctx, x - 2, y - 1, w + 4, h + 4, 7, 0x20000000);
-        round(ctx, x - 1, y - 1, w + 2, h + 2, 6, alpha(accent(), 0x50));
-        round(ctx, x, y, w, h, 5, 0xCC0E0E15);
+        for (int i = 4; i > 0; i--) {
+            round(ctx, x - i, y - i, w + i * 2, h + i * 2, 6 + i, alpha(accent(), 0x0C));
+        }
+        round(ctx, x - 1, y - 1, w + 2, h + 2, 7, alpha(flow(0), 0x70));
+        round(ctx, x, y, w, h, 6, 0xE60D0D14);
+        ctx.fillGradient(x + 3, y + 2, x + w - 3, y + Math.min(h - 2, 16), alpha(accent(), 0x28), 0);
     }
 }
