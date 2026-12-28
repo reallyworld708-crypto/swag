@@ -1,2 +1,1 @@
-{"required":true,"package":"ua.visuals.mixin","compatibilityLevel":"JAVA_21",
-"client":["GameRendererMixin","LightmapMixin","NameTextMixin","OwnNameTagMixin","InGameHudMixin","BossBarHudMixin","PlayerListHudMixin","ItemEntityRendererMixin","SkyColorMixin"],"injectors":{"defaultRequire":1}}
+{"required": true, "package": "ua.visuals.mixin", "compatibilityLevel": "JAVA_21", "client": ["GameRendererMixin", "LightmapMixin", "NameTextMixin", "OwnNameTagMixin", "InGameHudMixin", "BossBarHudMixin", "PlayerListHudMixin", "ItemEntityRendererMixin", "SkyColorMixin", "FireOverlayMixin", "OverlaysHudMixin", "TotemAnimMixin"], "injectors": {"defaultRequire": 1}}

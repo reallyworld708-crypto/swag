@@ -7,7 +7,7 @@ import net.minecraft.util.ActionResult;
 
 /** Времена года поверх экрана и хитмаркер. */
 final class Seasons {
-    private static final String[] NAMES = {"Выкл", "Зима", "Весна", "Лето", "Осень"};
+    private static final String[] NAMES = {"Off", "Winter", "Spring", "Summer", "Autumn"};
     private static final int[][] COLORS = {
             {},
             {0xFFFFFFFF, 0xFFD6ECFF},
@@ -26,7 +26,7 @@ final class Seasons {
     }
 
     static String label() {
-        return "season: " + NAMES[current()];
+        return "Season: " + NAMES[current()];
     }
 
     static void next() {

@@ -51,6 +51,11 @@ public class Visuals implements ClientModInitializer {
         Seasons.init();
         TargetMarker.init();
         Combat.init();
+        Weather.init();
+        ModList.init();
+        InfoPack.init();
+        Fun.init();
+        Clean.init();
         zoom = key("Zoom", GLFW.GLFW_KEY_C);
         KeyBinding hudKey = key("Toggle HUD", GLFW.GLFW_KEY_H);
         KeyBinding brightKey = key("Toggle FullBright", GLFW.GLFW_KEY_B);
@@ -347,15 +352,21 @@ public class Visuals implements ClientModInitializer {
     }
 
     static class Menu extends Screen {
-        private static final String[] TABS = {"HUD", "Visuals", "Utility", "Effects", "More", "Combat"};
+        private static final String[] TABS = {"HUD", "Visuals", "Utility", "Effects", "More", "Combat", "Info", "Fun", "Clean"};
         private static final String[][] ITEMS = {
             {"hud", "fps", "coords", "effects", "armor", "keys", "target", "music"},
-            {"nameTags", "fullbright", "crosshair", "timeChanger", "clearWeather", "noDynamicFov", "bigItems", "weatherColor"},
+            {"nameTags", "fullbright", "crosshair", "timeChanger", "clearWeather", "noDynamicFov", "bigItems", "weatherColor", "weather"},
             {"fpsBoost", "toggleSprint", "toggleSneak", "antiSpam", "compactTab", "compactBossbar",
              "hideScoreboard", "backgroundFpsLimit"},
             {"jumpCircle", "trails", "hitParticles", "hitSound", "killEffect", "chinaHat", "ambient", "lowHealth"},
-            {"fireflies", "notifications", "potionAlert", "armorAlert", "session", "season", "hitMarker"},
-            {"targetMarker", "combo", "cooldownBar", "hitWave"}};
+            {"fireflies", "notifications", "potionAlert", "armorAlert", "session", "season", "hitMarker", "moduleList"},
+            {"targetMarker", "combo", "cooldownBar", "hitWave"},
+            {"compass", "clock", "speed", "dayCounter", "lightLevel", "saturation", "memory",
+             "totemCount", "arrowCount", "damageFlash"},
+            {"stepDust", "orbit", "vignette", "pulseCrosshair", "fpsGraph", "rotation", "heldInfo",
+             "durabilityWarn", "invFull", "deathCoords"},
+            {"noFire", "noUnderwater", "noScreenOverlays", "noPortal", "noTotemAnim", "noHurtCam",
+             "noBob", "noNausea"}};
         private static final String[][] SERVERS = {{"HolyWorld", "\u00a7b"}, {"FunTime", "\u00a7c"}, {"ReallyWorld", "\u00a7a"}};
         // Порядок как в SERVERS: HolyWorld, FunTime, ReallyWorld
         private static final String[][] RANKS = {
@@ -429,6 +440,37 @@ public class Visuals implements ClientModInitializer {
                 case "combo" -> "Счётчик ударов";
                 case "cooldownBar" -> "Перезарядка удара";
                 case "hitWave" -> "Волна от удара";
+                case "moduleList" -> "Список функций";
+                case "compass" -> "Компас сверху";
+                case "clock" -> "Настоящее время";
+                case "speed" -> "Скорость бега";
+                case "dayCounter" -> "День в мире";
+                case "lightLevel" -> "Уровень света";
+                case "saturation" -> "Насыщение";
+                case "memory" -> "Память игры";
+                case "totemCount" -> "Сколько тотемов";
+                case "arrowCount" -> "Сколько стрел";
+                case "damageFlash" -> "Вспышка при уроне";
+                case "stepDust" -> "Пыль при беге";
+                case "orbit" -> "Огни вокруг тебя";
+                case "vignette" -> "Цветная рамка";
+                case "pulseCrosshair" -> "Пульс прицела";
+                case "fpsGraph" -> "График FPS";
+                case "rotation" -> "Yaw и Pitch";
+                case "heldInfo" -> "Предмет в руке";
+                case "durabilityWarn" -> "Сломается скоро";
+                case "invFull" -> "Нет места";
+                case "deathCoords" -> "Где умер";
+                case "noFire" -> "Без огня на экране";
+                case "noUnderwater" -> "Без воды на экране";
+                case "noScreenOverlays" -> "Без тыквы и снега";
+                case "noPortal" -> "Без эффекта портала";
+                case "noTotemAnim" -> "Без анимации тотема";
+                case "noHurtCam" -> "Без тряски от урона";
+                case "noBob" -> "Без покачивания";
+                case "noNausea" -> "Без тошноты";
+                case "weather" -> "Клик: следующая";
+                case "season" -> "Клик: следующий";
                 case "nameTags" -> "ПКМ: настройки";
                 default -> "Вкл / выкл";
             };
@@ -481,6 +523,7 @@ public class Visuals implements ClientModInitializer {
             if (n.equals("toggleSneak")) return client.options.getSneakToggled().getValue();
             if (n.equals("bigItems")) return Extras.number("itemScale", 1) > 1;
             if (n.equals("season")) return Seasons.active();
+            if (n.equals("weather")) return Weather.active();
             return List.of(ITEMS[0]).contains(n) ? on(n) : Extras.flag(n);
         }
 
@@ -488,6 +531,11 @@ public class Visuals implements ClientModInitializer {
             if (n.equals("season")) {
                 Seasons.next();
                 More.push(Seasons.label());
+                return;
+            }
+            if (n.equals("weather")) {
+                Weather.next();
+                More.push(Weather.label());
                 return;
             }
             boolean next = !state(n);
@@ -512,22 +560,22 @@ public class Visuals implements ClientModInitializer {
             int x = x(), y = y();
             Music.controls(ctx, x + 50, y + 256, mx, my);
             Ui.title(ctx, textRenderer, "swag visual", x + 12, y + 12);
-            ctx.drawTextWithShadow(textRenderer, "Theme", x + 12, y + 130, 0xFF8A8A99);
+            ctx.drawTextWithShadow(textRenderer, "Theme", x + 12, y + 150, 0xFF8A8A99);
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
                 int saved = Ui.theme;
                 Ui.theme = i;
                 int color = Ui.accent();
                 Ui.theme = saved;
-                if (i == saved) Ui.round(ctx, x + 9 + i * 14, y + 143, 12, 12, 6, -1);
-                Ui.round(ctx, x + 11 + i * 14, y + 145, 8, 8, 4, color);
+                if (i == saved) Ui.round(ctx, x + 9 + i * 14, y + 163, 12, 12, 6, -1);
+                Ui.round(ctx, x + 11 + i * 14, y + 165, 8, 8, 4, color);
             }
             Ui.round(ctx, x + 8, y + 180, 72, 20, 5, 0x30FFFFFF);
             ctx.drawCenteredTextWithShadow(textRenderer, "Edit HUD", x + 44, y + 186, -1);
             for (int i = 0; i < TABS.length; i++) {
-                int ty = y + 32 + i * 16;
+                int ty = y + 32 + i * 12;
                 float sel = Ui.anim("tab." + i, i == tab ? 1 : 0);
-                Ui.round(ctx, x + 8, ty, 72, 15, 5, Ui.alpha(Ui.accent(), (int) (sel * 80)));
-                ctx.drawTextWithShadow(textRenderer, TABS[i], x + 18, ty + 4, i == tab ? 0xFFFFFFFF : 0xFF8A8A99);
+                Ui.round(ctx, x + 8, ty, 72, 11, 5, Ui.alpha(Ui.accent(), (int) (sel * 80)));
+                ctx.drawTextWithShadow(textRenderer, TABS[i], x + 18, ty + 2, i == tab ? 0xFFFFFFFF : 0xFF8A8A99);
             }
             if (nameSettings) {
                 ctx.drawTextWithShadow(textRenderer, "< Name Tags", x + 100, y + 14, Ui.accent());
@@ -557,7 +605,7 @@ public class Visuals implements ClientModInitializer {
                 Ui.round(ctx, rx - 1, ry - 1, 154, 38, 7, Ui.alpha(Ui.accent(), (int) (t * 90 + h * 60)));
                 Ui.round(ctx, rx, ry, 152, 36, 6, Ui.mix(0xF0171720, 0xF0262633, h));
                 Ui.round(ctx, rx, ry + 8, 3, 20, 1, Ui.alpha(Ui.flow(i * 12), (int) (t * 255)));
-                ctx.drawTextWithShadow(textRenderer, n.equals("season") ? Seasons.label() : n,
+                ctx.drawTextWithShadow(textRenderer, n.equals("season") ? Seasons.label() : n.equals("weather") ? Weather.label() : n,
                         rx + 9, ry + 8, Ui.mix(0xFFA0A0B0, 0xFFFFFFFF, t));
                 ctx.drawTextWithShadow(textRenderer, about(n), rx + 9, ry + 21, 0xFF6E6E80);
                 int sx = rx + 124;
@@ -583,7 +631,7 @@ public class Visuals implements ClientModInitializer {
             int x = x(), y = y();
             if (button == 0 && Music.click(mx, my, x + 50, y + 256)) return true;
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
-                if (mx >= x + 9 + i * 14 && mx < x + 23 + i * 14 && my >= y + 143 && my < y + 157) {
+                if (mx >= x + 9 + i * 14 && mx < x + 23 + i * 14 && my >= y + 163 && my < y + 177) {
                     Ui.theme = i;
                     store("theme", Ui.THEME_NAMES[i]);
                     return true;
@@ -594,7 +642,7 @@ public class Visuals implements ClientModInitializer {
                 return true;
             }
             for (int i = 0; i < TABS.length; i++) {
-                if (mx >= x + 8 && mx < x + 80 && my >= y + 32 + i * 16 && my < y + 47 + i * 16) {
+                if (mx >= x + 8 && mx < x + 80 && my >= y + 32 + i * 12 && my < y + 43 + i * 12) {
                     tab = i;
                     query = "";
                     nameSettings = false;
