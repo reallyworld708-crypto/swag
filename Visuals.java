@@ -186,13 +186,13 @@ public class Visuals implements ClientModInitializer {
 
     private int[] info(DrawContext ctx, int x, int y) {
         var font = MinecraftClient.getInstance().textRenderer;
-        int w = font.getWidth("swag visual");
+        int w = font.getWidth(Ui.NAME);
         for (String s : lines) w = Math.max(w, font.getWidth(s));
         w += 16;
         int h = 19 + lines.size() * 11;
         Ui.panel(ctx, x, y, w, h);
         Ui.bar(ctx, x + 6, y + 15, w - 12, 1);
-        Ui.title(ctx, font, "swag visual", x + 8, y + 5);
+        Ui.title(ctx, font, Ui.NAME, x + 8, y + 5);
         for (int i = 0; i < lines.size(); i++) {
             ctx.drawTextWithShadow(font, lines.get(i), x + 8, y + 19 + i * 11, 0xFFD8D8E4);
         }
@@ -559,15 +559,15 @@ public class Visuals implements ClientModInitializer {
             super.render(ctx, mx, my, delta);
             int x = x(), y = y();
             Music.controls(ctx, x + 50, y + 256, mx, my);
-            Ui.title(ctx, textRenderer, "swag visual", x + 12, y + 12);
+            Ui.title(ctx, textRenderer, Ui.SHORT, x + 12, y + 12);
             ctx.drawTextWithShadow(textRenderer, "Theme", x + 12, y + 150, 0xFF8A8A99);
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
                 int saved = Ui.theme;
                 Ui.theme = i;
                 int color = Ui.accent();
                 Ui.theme = saved;
-                if (i == saved) Ui.round(ctx, x + 9 + i * 14, y + 163, 12, 12, 6, -1);
-                Ui.round(ctx, x + 11 + i * 14, y + 165, 8, 8, 4, color);
+                if (i == saved) Ui.round(ctx, x + 9 + i * 12, y + 163, 11, 11, 5, -1);
+                Ui.round(ctx, x + 11 + i * 12, y + 165, 7, 7, 3, color);
             }
             Ui.round(ctx, x + 8, y + 180, 72, 20, 5, 0x30FFFFFF);
             ctx.drawCenteredTextWithShadow(textRenderer, "Edit HUD", x + 44, y + 186, -1);
@@ -631,7 +631,7 @@ public class Visuals implements ClientModInitializer {
             int x = x(), y = y();
             if (button == 0 && Music.click(mx, my, x + 50, y + 256)) return true;
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
-                if (mx >= x + 9 + i * 14 && mx < x + 23 + i * 14 && my >= y + 163 && my < y + 177) {
+                if (mx >= x + 9 + i * 12 && mx < x + 21 + i * 12 && my >= y + 163 && my < y + 177) {
                     Ui.theme = i;
                     store("theme", Ui.THEME_NAMES[i]);
                     return true;

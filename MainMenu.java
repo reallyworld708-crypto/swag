@@ -30,8 +30,10 @@ public final class MainMenu {
     }
 
     private static class Gui extends Screen {
+        private final long opened = System.currentTimeMillis();
+
         private Gui() {
-            super(Text.literal("swag visual"));
+            super(Text.literal(Ui.NAME));
         }
 
         @Override
@@ -42,8 +44,8 @@ public final class MainMenu {
         @Override
         public void renderBackground(DrawContext ctx, int mx, int my, float delta) {
             double t = System.currentTimeMillis() / 1000.0;
-            ctx.fillGradient(0, 0, width, height, 0xFF07070E,
-                    Ui.mix(0xFF07070E, Ui.flow(0), 0.25f));
+            ctx.fillGradient(0, 0, width, height, 0xFF050506,
+                    Ui.mix(0xFF050506, Ui.flow(0), 0.18f));
             // Волны внизу экрана
             for (int layer = 0; layer < 3; layer++) {
                 int color = Ui.alpha(layer % 2 == 0 ? Ui.accent() : Ui.accent2(), 0x22 + layer * 0x0C);
@@ -73,14 +75,17 @@ public final class MainMenu {
             return mx >= width / 2 - 90 && mx < width / 2 + 90 && my >= y && my < y + 22;
         }
 
-        /** Крупная пиксельная надпись SWAG, не зависит от версии рендера. */
+        /** Крупная пиксельная надпись RONALDO, не зависит от версии рендера. */
         private static void logo(DrawContext ctx, int center, int y) {
             String[][] letters = {
-                    {"01111", "10000", "01110", "00001", "11110"},
-                    {"10001", "10001", "10101", "11011", "10001"},
+                    {"11110", "10001", "11110", "10010", "10001"},
+                    {"01110", "10001", "10001", "10001", "01110"},
+                    {"10001", "11001", "10101", "10011", "10001"},
                     {"01110", "10001", "11111", "10001", "10001"},
-                    {"01111", "10000", "10111", "10001", "01111"}};
-            int p = 5, x = center - (letters.length * 6 - 1) * p / 2;
+                    {"10000", "10000", "10000", "10000", "11111"},
+                    {"11110", "10001", "10001", "10001", "11110"},
+                    {"01110", "10001", "10001", "10001", "01110"}};
+            int p = 4, x = center - (letters.length * 6 - 1) * p / 2;
             for (int l = 0; l < letters.length; l++) {
                 for (int row = 0; row < 5; row++) {
                     for (int col = 0; col < 5; col++) {
@@ -98,15 +103,18 @@ public final class MainMenu {
             super.render(ctx, mx, my, delta);
 
             Seasons.draw(ctx);
-            logo(ctx, width / 2, top() - 48);
-            ctx.drawCenteredTextWithShadow(textRenderer, "visual", width / 2, top() - 18, 0xFFD8D8E4);
+            logo(ctx, width / 2, top() - 44);
+            ctx.drawCenteredTextWithShadow(textRenderer, "topчик 2 2", width / 2, top() - 17, 0xFFD8D8E4);
+            ctx.drawTextWithShadow(textRenderer, Ui.NAME + "  " + Ui.VERSION,
+                    width - textRenderer.getWidth(Ui.NAME + "  " + Ui.VERSION) - 6, height - 12, 0xFF6E6E78);
 
             Music.controls(ctx, width / 2 - Music.W / 2, height - Music.H - 6, mx, my);
 
             for (int i = 0; i < BUTTONS.length; i++) {
                 float h = Ui.anim("menu." + i, over(mx, my, i) ? 1 : 0);
                 int grow = (int) (h * 6);
-                int x = width / 2 - 90 - grow, y = top() + i * 26, w = 180 + grow * 2;
+                float in = Math.max(0f, Math.min(1f, (System.currentTimeMillis() - opened - i * 60) / 300f));
+                int x = width / 2 - 90 - grow, y = top() + i * 26 + (int) ((1 - in) * (1 - in) * 18), w = 180 + grow * 2;
                 Ui.panel(ctx, x, y, w, 22);
                 Ui.round(ctx, x, y, w, 22, 5, Ui.alpha(Ui.accent(), (int) (h * 110)));
                 Ui.bar(ctx, width / 2 - (int) (h * 40), y + 20, (int) (h * 80), 1);

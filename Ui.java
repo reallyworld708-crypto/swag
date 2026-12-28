@@ -8,9 +8,12 @@ import net.minecraft.util.Util;
 
 /** Темы, скруглённые панели и анимации. */
 final class Ui {
-    static final String[] THEME_NAMES = {"Violet", "Ice", "Rose", "Mint", "Amber"};
+    static final String NAME = "Ronaldo topчик 2 2";
+    static final String SHORT = "Ronaldo";
+    static final String VERSION = "v1.0";
+    static final String[] THEME_NAMES = {"Mono", "Violet", "Ice", "Rose", "Mint", "Amber"};
     private static final int[][] THEMES = {
-        {0xFFA875FF, 0xFF5BC8FF}, {0xFF5BC8FF, 0xFFB5F3FF}, {0xFFFF6FA5, 0xFFFFB38A},
+        {0xFFFFFFFF, 0xFF8E8E98}, {0xFFA875FF, 0xFF5BC8FF}, {0xFF5BC8FF, 0xFFB5F3FF}, {0xFFFF6FA5, 0xFFFFB38A},
         {0xFF45E0A8, 0xFF5BC8FF}, {0xFFFFB547, 0xFFFF6B5B}};
     static int theme;
 
@@ -82,7 +85,7 @@ final class Ui {
             round(ctx, x - i, y - i, w + i * 2, h + i * 2, 6 + i, alpha(accent(), 0x0C));
         }
         round(ctx, x - 1, y - 1, w + 2, h + 2, 7, alpha(flow(0), 0x70));
-        round(ctx, x, y, w, h, 6, 0xE60D0D14);
+        round(ctx, x, y, w, h, 6, 0xE60C0C0E);
         ctx.fillGradient(x + 3, y + 2, x + w - 3, y + Math.min(h - 2, 16), alpha(accent(), 0x28), 0);
     }
 }
